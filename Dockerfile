@@ -50,19 +50,46 @@ CMD ["bash"]
 FROM simulator AS esp32
 ARG IDF_VERSION
 ARG IDF_TARGETS=all
+ARG IDF_INSTALL_DEBUG_TOOLS=0
 ENV IDF_PATH=/opt/esp/idf
 ENV IDF_TOOLS_PATH=/opt/esp/tools
-RUN apt-get update && apt-get install -y --no-install-recommends \
-		bison bzip2 cmake flex gperf libffi-dev libssl-dev libusb-1.0-0 \
-		ninja-build python3 python3-venv unzip wget xz-utils \
-	&& rm -rf /var/lib/apt/lists/* \
-	&& idf_version="${IDF_VERSION:-$(node -p 'require(process.env.MODDABLE + "/build/devices/esp32/manifest.json").build?.EXPECTED_ESP_IDF || ""')}" \
-	&& if [ -z "$idf_version" ]; then echo "SDK has no EXPECTED_ESP_IDF; set --build-arg IDF_VERSION=<tag>" >&2; exit 1; fi \
-	&& git clone --branch "$idf_version" --depth 1 --recursive --shallow-submodules \
-		https://github.com/espressif/esp-idf.git "$IDF_PATH" \
-	&& python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install required --targets="$IDF_TARGETS" \
-	&& python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env \
-	&& rm -rf "$IDF_TOOLS_PATH/dist" /root/.cache/pip
+RUN <<'BUILD'
+set -e
+apt-get update
+apt-get install -y --no-install-recommends \
+	bison bzip2 cmake flex gperf libffi-dev libssl-dev libusb-1.0-0 \
+	ninja-build python3 python3-venv unzip wget xz-utils
+rm -rf /var/lib/apt/lists/*
+
+idf_version="${IDF_VERSION:-$(node -p 'require(process.env.MODDABLE + "/build/devices/esp32/manifest.json").build?.EXPECTED_ESP_IDF || ""')}"
+if [ -z "$idf_version" ]; then
+	echo "SDK has no EXPECTED_ESP_IDF; set --build-arg IDF_VERSION=<tag>" >&2
+	exit 1
+fi
+git clone --branch "$idf_version" --depth 1 --recursive --shallow-submodules \
+	https://github.com/espressif/esp-idf.git "$IDF_PATH"
+
+if [ "$IDF_INSTALL_DEBUG_TOOLS" = 0 ]; then
+	# Keep installation and export.sh in agreement about which tools are required.
+	python3 - "$IDF_PATH/tools/tools.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+manifest = Path(sys.argv[1])
+metadata = json.loads(manifest.read_text())
+optional_tools = {"xtensa-esp-elf-gdb", "riscv32-esp-elf-gdb", "openocd-esp32", "esp-clangd"}
+for tool in metadata["tools"]:
+    if tool["name"] in optional_tools and tool["install"] == "always":
+        tool["install"] = "on_request"
+manifest.write_text(json.dumps(metadata, indent=2) + "\n")
+PY
+fi
+
+python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install required --targets="$IDF_TARGETS"
+python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env
+rm -rf "$IDF_TOOLS_PATH/dist" /root/.cache/pip
+BUILD
 ENV IDF_PYTHON_CHECK_CONSTRAINTS=no
 ENTRYPOINT ["/bin/bash", "-c", "source \"$IDF_PATH/export.sh\" >/dev/null && exec \"$@\"", "--"]
 CMD ["bash"]

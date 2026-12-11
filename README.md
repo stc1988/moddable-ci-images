@@ -21,6 +21,7 @@ docker run --rm -w /workspace/esp32-smoke \
 
 アプリは `/workspace` にマウントできます。シミュレーターのみの場合は `--target simulator` を指定します。
 ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s3` のように指定します。
+ESP32 版はコンパイル用です。GDB、OpenOCD、clangd も含める場合は `--build-arg IDF_INSTALL_DEBUG_TOOLS=1` を指定します。
 `MODDABLE_VERSION` を省略すると `latest` を使います。キャッシュ済みのビルドで最新リリースを取得し直す場合は `--no-cache` を指定します。
 
 ## PR の検証と GHCR への登録
