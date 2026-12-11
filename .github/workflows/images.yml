@@ -9,6 +9,7 @@ on:
       - Dockerfile
       - .dockerignore
       - .github/workflows/images.yml
+      - examples/esp32-smoke/**
       - scripts/test-simulator.mjs
   workflow_dispatch:
 
@@ -20,7 +21,7 @@ env:
 
 jobs:
   check:
-    name: Build balls for M5Stack CoreS3
+    name: Build smoke app for M5Stack CoreS3
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -28,7 +29,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Measure image build, startup, and balls build
+      - name: Measure image build, startup, and smoke app build
         run: |
           start=$(date +%s%3N)
           docker build --platform linux/amd64 --target esp32 \
@@ -49,8 +50,9 @@ jobs:
 
           start=$(date +%s%3N)
           result=0
-          docker run --rm --pull=never -w /opt/moddable/examples/piu/balls moddable-ci:pr \
-            mcconfig -d -m -p esp32/m5stack_cores3 -t build || result=$?
+          docker run --rm --pull=never -w /workspace/esp32-smoke \
+            --mount "type=bind,src=$PWD/examples/esp32-smoke,dst=/workspace/esp32-smoke,readonly" \
+            moddable-ci:pr mcconfig -d -m -p esp32/m5stack_cores3 -t build -o /tmp || result=$?
           finished=$(date +%s%3N)
           printf '| CoreS3 build (exit %d) | %d ms |\n' "$result" "$((finished - start))" \
             | tee -a "$GITHUB_STEP_SUMMARY"
@@ -163,12 +165,13 @@ jobs:
             printf '| Total | %d ms |\n' "$((ready - start))"
             printf '| Local image size | %s bytes |\n' "$bytes"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Build balls for M5Stack CoreS3
+      - name: Build smoke app for M5Stack CoreS3
         if: matrix.target == 'esp32'
         run: |
           start=$(date +%s%3N)
-          docker run --rm --pull=never -w /opt/moddable/examples/piu/balls "$CI_IMAGE" \
-            mcconfig -d -m -p esp32/m5stack_cores3 -t build
+          docker run --rm --pull=never -w /workspace/esp32-smoke \
+            --mount "type=bind,src=$PWD/examples/esp32-smoke,dst=/workspace/esp32-smoke,readonly" \
+            "$CI_IMAGE" mcconfig -d -m -p esp32/m5stack_cores3 -t build -o /tmp
           finished=$(date +%s%3N)
           {
             printf '### CoreS3 build from GHCR\n\n'
