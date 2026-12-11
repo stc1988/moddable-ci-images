@@ -22,9 +22,11 @@ docker run --rm -w /opt/moddable/examples/piu/balls moddable-ci:baseline \
 ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s3` のように指定します。
 `MODDABLE_VERSION` を省略すると `latest` を使います。キャッシュ済みのビルドで最新リリースを取得し直す場合は `--no-cache` を指定します。
 
-## GHCR の計測
+## PR の検証と GHCR への登録
 
-[Publish and benchmark CI images](https://github.com/stc1988/moddable-ci-images/actions/workflows/images.yml) は、イメージに関わるファイルが `main` に push されたとき、または手動実行時に動きます。
+[Validate and publish CI images](https://github.com/stc1988/moddable-ci-images/actions/workflows/images.yml) は、`main` 宛ての PR で ESP32 版を作り、そのイメージ内で CoreS3 向けに `examples/piu/balls` をビルドします。PR のジョブはリポジトリの読み取り権限だけで実行します。
+PR の実行サマリーには、イメージのローカル容量（非圧縮）、イメージのビルド時間、コンテナの起動・初期化時間、CoreS3 ビルドの所要時間と終了コードを記録します。
+イメージに関わるファイルが `main` に反映されたとき（PR のマージを含む）、または手動実行時に GHCR へ登録します。
 GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行のイメージを pull し、展開完了までの時間とコンテナの起動・初期化時間を実行サマリーに記録します。認証時間は計測範囲外です。
 続けて ESP32 版で CoreS3 向けの balls をビルドし、シミュレーター版で SDK の URL テストを Xvfb 上で実行します。
 GHCR パッケージが非公開の場合は、pull する側にパッケージの読み取り権限が必要です。
