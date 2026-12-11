@@ -153,6 +153,7 @@ jobs:
           docker run --rm --pull=never "$image" cat /opt/moddable/.release-version
           ready=$(date +%s%3N)
           bytes=$(docker image inspect --format '{{.Size}}' "$image")
+          echo "CI_PREPARE_MS=$((ready - start))" >> "$GITHUB_ENV"
 
           {
             printf '### %s · Ubuntu 24.04 x64\n\n' "$TARGET"
@@ -165,8 +166,16 @@ jobs:
       - name: Build balls for M5Stack CoreS3
         if: matrix.target == 'esp32'
         run: |
+          start=$(date +%s%3N)
           docker run --rm --pull=never -w /opt/moddable/examples/piu/balls "$CI_IMAGE" \
             mcconfig -d -m -p esp32/m5stack_cores3 -t build
+          finished=$(date +%s%3N)
+          {
+            printf '### CoreS3 build from GHCR\n\n'
+            printf '| Measurement | Value |\n| --- | ---: |\n'
+            printf '| CoreS3 build | %d ms |\n' "$((finished - start))"
+            printf '| Pull, startup, and CoreS3 build | %d ms |\n' "$((CI_PREPARE_MS + finished - start))"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run SDK tests under Xvfb
         if: matrix.target == 'simulator'
         run: |
