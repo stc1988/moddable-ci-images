@@ -1,7 +1,24 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-const debuggerProcess = spawn("timeout", ["--kill-after=5s", "150s", "xvfb-run", "-a", "mcconfig", "-dl", "-m", "-p", "sim"], {
+const sdk = process.env.MODDABLE;
+const project = process.cwd();
+const simulator = join(sdk, "build/bin/lin/release/mcsim");
+const application = join(sdk, "build/bin/lin/mc/debug/test262/mc.so");
+const debuggerScript = join(sdk, "tools/xsbug-log/xsbug-log.js");
+
+execFileSync("mcconfig", ["-d", "-m", "-p", "sim", "-t", "build"], { stdio: "inherit" });
+mkdirSync(join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "tech.moddable.mcsim"), {
+  recursive: true,
+});
+
+const debuggerProcess = spawn("timeout", [
+  "--kill-after=5s", "90s", "xvfb-run", "-a", "node", debuggerScript, simulator, application,
+], {
+  env: { ...process.env, XSBUG_PROJECT: project, XSBUG_HOST: "localhost", XSBUG_PORT: "5002", XSBUG_LOG_PORT: "5002" },
   stdio: ["pipe", "pipe", "inherit"],
 });
 const output = createInterface({ input: debuggerProcess.stdout });
