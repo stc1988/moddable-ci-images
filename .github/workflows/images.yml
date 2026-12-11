@@ -62,6 +62,13 @@ jobs:
             printf "| CoreS3 build (exit %d) | %.2f sec |\n", result, build_ms / 1000
           }' | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$result"
+      - name: Verify Xtensa and RISC-V C++ linking
+        run: |
+          for target in esp32s3 esp32c3; do
+            docker run --rm --pull=never -e "IDF_TARGET=$target" \
+              -w /opt/esp/idf/examples/cxx/rtti moddable-ci:pr \
+              bash -ec 'idf.py build; grep -qF "libstdc++.a(" build/cpp_rtti.map'
+          done
 
   check-simulator:
     name: Run SDK tests under Xvfb

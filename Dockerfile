@@ -51,6 +51,7 @@ FROM simulator AS esp32
 ARG IDF_VERSION
 ARG IDF_TARGETS=all
 ARG IDF_INSTALL_DEBUG_TOOLS=0
+ARG IDF_STRIP_LIBSTDCXX_DEBUG=1
 ENV IDF_PATH=/opt/esp/idf
 ENV IDF_TOOLS_PATH=/opt/esp/tools
 RUN <<'BUILD'
@@ -87,6 +88,16 @@ PY
 fi
 
 python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install required --targets="$IDF_TARGETS"
+if [ "$IDF_STRIP_LIBSTDCXX_DEBUG" = 1 ]; then
+	for target in xtensa-esp-elf riscv32-esp-elf; do
+		tool_dir="$IDF_TOOLS_PATH/tools/$target"
+		[ -d "$tool_dir" ] || continue
+		for toolchain in "$tool_dir"/*/"$target"; do
+			find "$toolchain" -type f -name 'libstdc++.a' \
+				-exec "$toolchain/bin/$target-strip" --strip-debug {} +
+		done
+	done
+fi
 python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env
 rm -rf "$IDF_TOOLS_PATH/dist" /root/.cache/pip
 BUILD
