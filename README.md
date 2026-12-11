@@ -1,0 +1,34 @@
+# Moddable CI Images
+
+Moddable SDK アプリの CI 向け Docker イメージ。SDK ソースと Linux 用の公式ビルド済みツールを同じリリースから取得します。
+
+| イメージ | 用途 |
+| --- | --- |
+| `ghcr.io/stc1988/moddable-ci:10.5.0-esp32` | ESP32 系アプリのビルドとシミュレーター。SDK が指定する ESP-IDF v6.1 と全チップ用の必須ツールチェーンを含む |
+| `ghcr.io/stc1988/moddable-ci:10.5.0-simulator` | GTK、Xvfb、xsdb を使った Linux シミュレーターのビルドとテスト |
+
+両方に TypeScript と ESLint を含みます。`mcconfig` で `-tc` と `-lc` を指定するとチェックを追加できます。
+GitHub Actions では Linux amd64 版を配信し、Dockerfile は Linux arm64 の配布ツールにも対応しています。
+
+## ビルドと実行
+
+```sh
+docker build --target esp32 --build-arg MODDABLE_VERSION=10.5.0 -t moddable-ci:baseline .
+docker run --rm -w /opt/moddable/examples/piu/balls moddable-ci:baseline \
+  mcconfig -d -m -p esp32/m5stack_cores3 -t build
+```
+
+アプリは `/workspace` にマウントできます。シミュレーターのみの場合は `--target simulator` を指定します。
+ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s3` のように指定します。
+`MODDABLE_VERSION` を省略すると `latest` を使います。キャッシュ済みのビルドで最新リリースを取得し直す場合は `--no-cache` を指定します。
+
+## GHCR の計測
+
+[Publish and benchmark CI images](https://github.com/stc1988/moddable-ci-images/actions/workflows/images.yml) は、イメージに関わるファイルが `main` に push されたとき、または手動実行時に動きます。
+GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行のイメージを pull し、展開完了までの時間とコンテナの起動・初期化時間を実行サマリーに記録します。認証時間は計測範囲外です。
+続けて ESP32 版で CoreS3 向けの balls をビルドし、シミュレーター版で SDK の URL テストを Xvfb 上で実行します。
+GHCR パッケージが非公開の場合は、pull する側にパッケージの読み取り権限が必要です。
+
+比較の目安は [stack-chan のキャッシュ命中時のジョブ](https://github.com/stack-chan/stack-chan/actions/runs/48709253345/job/149728109964) の復元 46.5 秒、Setup 全体 1 分 27 秒です。環境を使えるようになるまでの比較には Setup 全体を使います。構成差があるため、方式だけの比較には同じ SDK・ESP-IDF・チップ範囲での測定が必要です。
+
+前回の Linux arm64 ローカルビルドでは、Moddable 10.5.0 と ESP-IDF v6.1 の全チップ版が約 6.54 GB（非圧縮）で、CoreS3 向けの balls のデバッグビルドが成功しました。
