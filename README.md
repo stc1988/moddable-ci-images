@@ -4,8 +4,8 @@ Moddable SDK アプリの CI 向け Docker イメージ。SDK ソースと Linux
 
 | イメージ | 用途 |
 | --- | --- |
-| `ghcr.io/stc1988/moddable-ci:10.5.0-esp32` | ESP32 系アプリのビルドとシミュレーター。SDK が指定する ESP-IDF v6.1 と全チップ用の必須ツールチェーンを含む |
-| `ghcr.io/stc1988/moddable-ci:10.5.0-simulator` | GTK、Xvfb、xsdb を使った Linux シミュレーターのビルドとテスト |
+| `ghcr.io/stc1988/moddable-ci:<sdk-version>-esp32` | ESP32 系アプリのビルドとシミュレーター。SDK が指定する ESP-IDF と全チップ用の必須ツールチェーンを含む |
+| `ghcr.io/stc1988/moddable-ci:<sdk-version>-simulator` | GTK、Xvfb、xsdb を使った Linux シミュレーターのビルドとテスト |
 
 両方に TypeScript と ESLint を含みます。`mcconfig` で `-tc` と `-lc` を指定するとチェックを追加できます。
 GitHub Actions では Linux amd64 版を配信し、Dockerfile は Linux arm64 の配布ツールにも対応しています。
@@ -14,21 +14,30 @@ GitHub Actions では Linux amd64 版を配信し、Dockerfile は Linux arm64 �
 
 ```sh
 docker build --target esp32 --build-arg MODDABLE_VERSION=10.5.0 -t moddable-ci:baseline .
-docker run --rm -w /opt/moddable/examples/piu/balls moddable-ci:baseline \
-  mcconfig -d -m -p esp32/m5stack_cores3 -t build
+docker run --rm -w /workspace/esp32-smoke \
+  --mount "type=bind,src=$PWD/examples/esp32-smoke,dst=/workspace/esp32-smoke,readonly" \
+  moddable-ci:baseline mcconfig -d -m -p esp32/m5stack_cores3 -t build -o /tmp
 ```
 
 アプリは `/workspace` にマウントできます。シミュレーターのみの場合は `--target simulator` を指定します。
 ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s3` のように指定します。
 `MODDABLE_VERSION` を省略すると `latest` を使います。キャッシュ済みのビルドで最新リリースを取得し直す場合は `--no-cache` を指定します。
 
-## GHCR の計測
+## PR の検証と GHCR への登録
 
-[Publish and benchmark CI images](https://github.com/stc1988/moddable-ci-images/actions/workflows/images.yml) は、イメージに関わるファイルが `main` に push されたとき、または手動実行時に動きます。
+[Validate and publish CI images](https://github.com/stc1988/moddable-ci-images/actions/workflows/images.yml) は、`main` 宛ての PR で ESP32 版を作り、リポジトリ内の最小 Piu アプリ `examples/esp32-smoke` を CoreS3 向けにビルドします。アプリはイメージへ読み取り専用でマウントします。PR のジョブはリポジトリの読み取り権限だけで実行します。
+PR の実行サマリーには、イメージのローカル容量（非圧縮）、イメージのビルド時間、コンテナの起動・初期化時間、CoreS3 ビルドの所要時間と終了コードを記録します。
+シミュレーター版は Xvfb 上で SDK の Math テストを実行します。
+イメージに関わるファイルが `main` に反映されたとき（PR のマージを含む）、または手動実行時に GHCR へ登録します。
 GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行のイメージを pull し、展開完了までの時間とコンテナの起動・初期化時間を実行サマリーに記録します。認証時間は計測範囲外です。
-続けて ESP32 版で CoreS3 向けの balls をビルドし、シミュレーター版で SDK の URL テストを Xvfb 上で実行します。
+続けて ESP32 版とシミュレーター版で PR と同じ動作確認を実行します。
+ESP32 版は、CoreS3 ビルド単体の所要時間と、pull・展開・起動を含む合計も記録します。
 GHCR パッケージが非公開の場合は、pull する側にパッケージの読み取り権限が必要です。
 
 比較の目安は [stack-chan のキャッシュ命中時のジョブ](https://github.com/stack-chan/stack-chan/actions/runs/48709253345/job/149728109964) の復元 46.5 秒、Setup 全体 1 分 27 秒です。環境を使えるようになるまでの比較には Setup 全体を使います。構成差があるため、方式だけの比較には同じ SDK・ESP-IDF・チップ範囲での測定が必要です。
 
 前回の Linux arm64 ローカルビルドでは、Moddable 10.5.0 と ESP-IDF v6.1 の全チップ版が約 6.54 GB（非圧縮）で、CoreS3 向けの balls のデバッグビルドが成功しました。
+
+## Moddable SDK の更新
+
+プロジェクトの `update-moddable-ci-images` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の固定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。
