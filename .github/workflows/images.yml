@@ -39,14 +39,18 @@ jobs:
           {
             printf '### ESP32 PR check · Ubuntu 24.04 x64\n\n'
             printf '| Measurement | Value |\n| --- | ---: |\n'
-            printf '| Image build | %d ms |\n' "$((built - start))"
-            printf '| Local image size | %s bytes |\n' "$bytes"
+            awk -v build_ms="$((built - start))" -v bytes="$bytes" 'BEGIN {
+              printf "| Image build | %.2f sec |\n", build_ms / 1000
+              printf "| Local image size | %.2f GB |\n", bytes / 1000000000
+            }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
           start=$(date +%s%3N)
           docker run --rm --pull=never moddable-ci:pr cat /opt/moddable/.release-version
           ready=$(date +%s%3N)
-          printf '| Start and initialize | %d ms |\n' "$((ready - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v start_ms="$((ready - start))" 'BEGIN {
+            printf "| Start and initialize | %.2f sec |\n", start_ms / 1000
+          }' | tee -a "$GITHUB_STEP_SUMMARY"
 
           start=$(date +%s%3N)
           result=0
@@ -54,8 +58,9 @@ jobs:
             --mount "type=bind,src=$PWD/examples/esp32-smoke,dst=/workspace/esp32-smoke,readonly" \
             moddable-ci:pr mcconfig -d -m -p esp32/m5stack_cores3 -t build -o /tmp || result=$?
           finished=$(date +%s%3N)
-          printf '| CoreS3 build (exit %d) | %d ms |\n' "$result" "$((finished - start))" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v result="$result" -v build_ms="$((finished - start))" 'BEGIN {
+            printf "| CoreS3 build (exit %d) | %.2f sec |\n", result, build_ms / 1000
+          }' | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$result"
 
   check-simulator:
@@ -77,8 +82,10 @@ jobs:
           {
             printf '### Simulator PR check · Ubuntu 24.04 x64\n\n'
             printf '| Measurement | Value |\n| --- | ---: |\n'
-            printf '| Image build | %d ms |\n' "$((built - start))"
-            printf '| Local image size | %s bytes |\n' "$bytes"
+            awk -v build_ms="$((built - start))" -v bytes="$bytes" 'BEGIN {
+              printf "| Image build | %.2f sec |\n", build_ms / 1000
+              printf "| Local image size | %.2f GB |\n", bytes / 1000000000
+            }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
           docker run --rm --pull=never -w /opt/moddable/tools/test262 \
@@ -160,10 +167,13 @@ jobs:
           {
             printf '### %s · Ubuntu 24.04 x64\n\n' "$TARGET"
             printf '| Measurement | Value |\n| --- | ---: |\n'
-            printf '| Pull and unpack | %d ms |\n' "$((pulled - start))"
-            printf '| Start and initialize | %d ms |\n' "$((ready - pulled))"
-            printf '| Total | %d ms |\n' "$((ready - start))"
-            printf '| Local image size | %s bytes |\n' "$bytes"
+            awk -v pull_ms="$((pulled - start))" -v start_ms="$((ready - pulled))" \
+              -v total_ms="$((ready - start))" -v bytes="$bytes" 'BEGIN {
+              printf "| Pull and unpack | %.2f sec |\n", pull_ms / 1000
+              printf "| Start and initialize | %.2f sec |\n", start_ms / 1000
+              printf "| Total | %.2f sec |\n", total_ms / 1000
+              printf "| Local image size | %.2f GB |\n", bytes / 1000000000
+            }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build smoke app for M5Stack CoreS3
         if: matrix.target == 'esp32'
@@ -176,8 +186,10 @@ jobs:
           {
             printf '### CoreS3 build from GHCR\n\n'
             printf '| Measurement | Value |\n| --- | ---: |\n'
-            printf '| CoreS3 build | %d ms |\n' "$((finished - start))"
-            printf '| Pull, startup, and CoreS3 build | %d ms |\n' "$((CI_PREPARE_MS + finished - start))"
+            awk -v build_ms="$((finished - start))" -v total_ms="$((CI_PREPARE_MS + finished - start))" 'BEGIN {
+              printf "| CoreS3 build | %.2f sec |\n", build_ms / 1000
+              printf "| Pull, startup, and CoreS3 build | %.2f sec |\n", total_ms / 1000
+            }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run SDK tests under Xvfb
         if: matrix.target == 'simulator'
