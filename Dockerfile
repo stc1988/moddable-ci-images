@@ -21,15 +21,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip \
 		arm64) asset=moddable-tools-lin64arm.zip ;; \
 		*) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
 	esac \
-	&& release="$MODDABLE_VERSION" \
-	&& if [ "$release" != latest ]; then release="tags/$release"; fi \
-	&& curl -fsSL --retry 3 "https://api.github.com/repos/Moddable-OpenSource/moddable/releases/$release" -o /tmp/release.json \
-	&& tag="$(node -p 'require("/tmp/release.json").tag_name')" \
-	&& url="$(node -p 'const a = require("/tmp/release.json").assets.find(a => a.name === process.argv[1]); if (!a) throw new Error(`Missing release asset: ${process.argv[1]}`); a.browser_download_url' "$asset")" \
+	&& tag="$MODDABLE_VERSION" \
+	&& if [ "$tag" = latest ]; then \
+		curl -fsSL --retry 3 "https://api.github.com/repos/Moddable-OpenSource/moddable/releases/latest" -o /tmp/release.json \
+		&& tag="$(node -p 'require("/tmp/release.json").tag_name')"; \
+	fi \
 	&& curl -fsSL --retry 3 "https://github.com/Moddable-OpenSource/moddable/archive/refs/tags/$tag.tar.gz" -o /tmp/sdk.tar.gz \
 	&& mkdir -p "$MODDABLE" \
 	&& tar -xzf /tmp/sdk.tar.gz --strip-components=1 -C "$MODDABLE" \
-	&& curl -fsSL --retry 3 "$url" -o /tmp/tools.zip \
+	&& curl -fsSL --retry 3 "https://github.com/Moddable-OpenSource/moddable/releases/download/$tag/$asset" -o /tmp/tools.zip \
 	&& mkdir -p "$MODDABLE/build/bin/lin/release" \
 	&& unzip -q /tmp/tools.zip -d "$MODDABLE/build/bin/lin/release" \
 	&& chmod +x "$MODDABLE"/build/bin/lin/release/* \
