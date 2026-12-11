@@ -26,9 +26,10 @@ ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s
 
 [Validate and publish CI images](https://github.com/stc1988/moddable-ci-images/actions/workflows/images.yml) は、`main` 宛ての PR で ESP32 版を作り、そのイメージ内で CoreS3 向けに `examples/piu/balls` をビルドします。PR のジョブはリポジトリの読み取り権限だけで実行します。
 PR の実行サマリーには、イメージのローカル容量（非圧縮）、イメージのビルド時間、コンテナの起動・初期化時間、CoreS3 ビルドの所要時間と終了コードを記録します。
+シミュレーター版は Xvfb 上で SDK の Math テストを実行します。
 イメージに関わるファイルが `main` に反映されたとき（PR のマージを含む）、または手動実行時に GHCR へ登録します。
 GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行のイメージを pull し、展開完了までの時間とコンテナの起動・初期化時間を実行サマリーに記録します。認証時間は計測範囲外です。
-続けて ESP32 版で CoreS3 向けの balls をビルドし、シミュレーター版で SDK の URL テストを Xvfb 上で実行します。
+続けて ESP32 版とシミュレーター版で PR と同じ動作確認を実行します。
 GHCR パッケージが非公開の場合は、pull する側にパッケージの読み取り権限が必要です。
 
 比較の目安は [stack-chan のキャッシュ命中時のジョブ](https://github.com/stack-chan/stack-chan/actions/runs/48709253345/job/149728109964) の復元 46.5 秒、Setup 全体 1 分 27 秒です。環境を使えるようになるまでの比較には Setup 全体を使います。構成差があるため、方式だけの比較には同じ SDK・ESP-IDF・チップ範囲での測定が必要です。

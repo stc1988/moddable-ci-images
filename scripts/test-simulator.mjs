@@ -18,9 +18,9 @@ output.on("line", (line) => {
   console.log(line);
   if (!started && /Connected to "(?!mcsim")[^"]+"/.test(line)) {
     started = true;
-    debuggerProcess.stdin.write("test modules/data/url\n");
+    debuggerProcess.stdin.write("test xs/built-ins/Math\n");
   }
-  const summary = line.match(/modules\/data\/url: (\d+) tests, FAIL (\d+), PASS (\d+), SKIP (\d+)/);
+  const summary = line.match(/xs\/built-ins\/Math: (\d+) tests, FAIL (\d+), PASS (\d+), SKIP (\d+)/);
   if (!finished && summary) {
     finished = true;
     const [, total, failures, successes, skips] = summary.map(Number);
@@ -36,7 +36,7 @@ debuggerProcess.on("error", console.error);
 debuggerProcess.on("close", (code) => {
   clearTimeout(timeout);
   if (code !== 0 || !passed) {
-    console.error("Simulator did not complete the URL suite with every test passing");
+    console.error("Simulator did not complete the Math suite with every test passing");
     process.exitCode = 1;
   }
 });

@@ -34,6 +34,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip \
 	&& unzip -q /tmp/tools.zip -d "$MODDABLE/build/bin/lin/release" \
 	&& chmod +x "$MODDABLE"/build/bin/lin/release/* \
 	&& rm -f "$MODDABLE/build/bin/lin/release/xsbug" \
+	&& mkdir -p "$MODDABLE/build/bin/lin/debug" \
+	&& ln -s ../release/mcsim "$MODDABLE/build/bin/lin/debug/mcsim" \
 	&& printf '%s\n' "$tag" > "$MODDABLE/.release-version" \
 	&& npm install --prefix "$MODDABLE" --no-save --no-audit --no-fund \
 		typescript@5 eslint@9 @eslint/js@9 typescript-eslint@8 \

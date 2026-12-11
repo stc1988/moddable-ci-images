@@ -56,6 +56,33 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$result"
 
+  check-simulator:
+    name: Run SDK tests under Xvfb
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build and test the simulator image
+        run: |
+          start=$(date +%s%3N)
+          docker build --platform linux/amd64 --target simulator \
+            --build-arg "MODDABLE_VERSION=$MODDABLE_VERSION" --tag moddable-ci:simulator-pr .
+          built=$(date +%s%3N)
+          bytes=$(docker image inspect --format '{{.Size}}' moddable-ci:simulator-pr)
+          {
+            printf '### Simulator PR check · Ubuntu 24.04 x64\n\n'
+            printf '| Measurement | Value |\n| --- | ---: |\n'
+            printf '| Image build | %d ms |\n' "$((built - start))"
+            printf '| Local image size | %s bytes |\n' "$bytes"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          docker run --rm --pull=never -w /opt/moddable/tools/test262 \
+            --mount "type=bind,src=$PWD/scripts/test-simulator.mjs,dst=/tmp/test-simulator.mjs,readonly" \
+            moddable-ci:simulator-pr node /tmp/test-simulator.mjs
+
   publish:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
@@ -140,9 +167,9 @@ jobs:
         run: |
           docker run --rm --pull=never -w /opt/moddable/examples/piu/balls "$CI_IMAGE" \
             mcconfig -d -m -p esp32/m5stack_cores3 -t build
-      - name: Run the URL tests under Xvfb
+      - name: Run SDK tests under Xvfb
         if: matrix.target == 'simulator'
         run: |
-          docker run --rm --pull=never -w /opt/moddable/tools/testmc \
+          docker run --rm --pull=never -w /opt/moddable/tools/test262 \
             --mount "type=bind,src=$PWD/scripts/test-simulator.mjs,dst=/tmp/test-simulator.mjs,readonly" \
             "$CI_IMAGE" node /tmp/test-simulator.mjs
