@@ -53,6 +53,7 @@ ARG IDF_TARGETS=all
 ARG IDF_INSTALL_DEBUG_TOOLS=0
 ARG IDF_STRIP_LIBSTDCXX_DEBUG=1
 ARG IDF_STRIP_LIBC_DEBUG=1
+ARG IDF_STRIP_EXTRA_DEBUG=1
 ENV IDF_PATH=/opt/esp/idf
 ENV IDF_TOOLS_PATH=/opt/esp/tools
 RUN <<'BUILD'
@@ -96,6 +97,27 @@ fi
 if [ "$IDF_STRIP_LIBC_DEBUG" = 1 ]; then
 	archives+=(libc.a libg_nano.a libm.a libm_nano.a)
 fi
+extra_archives=(libgcc.a libstdc++exp.a libsupc++.a libgcov.a)
+extra_paths=()
+if [ "$IDF_STRIP_EXTRA_DEBUG" = 1 ]; then
+	archives+=("${extra_archives[@]}")
+	for target in xtensa-esp-elf riscv32-esp-elf; do
+		tool_dir="$IDF_TOOLS_PATH/tools/$target"
+		[ -d "$tool_dir" ] || continue
+		for toolchain in "$tool_dir"/*/"$target"; do
+			for archive in "${extra_archives[@]}"; do
+				while IFS= read -r -d '' path; do
+					extra_paths+=("$path")
+				done < <(find "$toolchain" -type f -name "$archive" -print0)
+			done
+		done
+	done
+fi
+# GNU du counts each inode once across all paths, including multilib hardlinks.
+if [ "${#extra_paths[@]}" -gt 0 ]; then
+	printf 'Extra archive bytes before strip: '
+	du -cb "${extra_paths[@]}" | tail -n 1
+fi
 if [ "${#archives[@]}" -gt 0 ]; then
 	for target in xtensa-esp-elf riscv32-esp-elf; do
 		tool_dir="$IDF_TOOLS_PATH/tools/$target"
@@ -107,6 +129,10 @@ if [ "${#archives[@]}" -gt 0 ]; then
 			done
 		done
 	done
+fi
+if [ "${#extra_paths[@]}" -gt 0 ]; then
+	printf 'Extra archive bytes after strip: '
+	du -cb "${extra_paths[@]}" | tail -n 1
 fi
 python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env
 # Prune in the install layer so removed files do not remain in a lower layer.
