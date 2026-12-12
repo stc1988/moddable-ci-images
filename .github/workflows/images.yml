@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 env:
-  MODDABLE_VERSION: '10.5.0'
+  MODDABLE_VERSION: '10.1.1'
 
 jobs:
   hardlink-experiment:
