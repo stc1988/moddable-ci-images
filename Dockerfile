@@ -54,9 +54,10 @@ ARG IDF_INSTALL_DEBUG_TOOLS=0
 ARG IDF_STRIP_LIBSTDCXX_DEBUG=1
 ARG IDF_STRIP_LIBC_DEBUG=1
 ARG IDF_STRIP_EXTRA_DEBUG=1
+ARG IDF_DEDUPLICATE_TOOLS=1
 ENV IDF_PATH=/opt/esp/idf
 ENV IDF_TOOLS_PATH=/opt/esp/tools
-RUN <<'BUILD'
+RUN --mount=type=bind,source=scripts/deduplicate-tools.py,target=/tmp/deduplicate-tools.py <<'BUILD'
 set -e
 apt-get update
 apt-get install -y --no-install-recommends \
@@ -182,6 +183,11 @@ PY_PRUNE
 printf 'ESP-IDF docs/examples after pruning (KiB):\n'
 du -sk "$IDF_PATH/docs" "$IDF_PATH/examples"
 rm -rf "$IDF_TOOLS_PATH/dist" /root/.cache/pip
+if [ "$IDF_DEDUPLICATE_TOOLS" = 1 ]; then
+	# The tools are complete and no longer modified. Keep IDF sources and the
+	# Python environment outside the scope; rediscover duplicates on every build.
+	python3 /tmp/deduplicate-tools.py "$IDF_TOOLS_PATH/tools"
+fi
 BUILD
 ENV IDF_PYTHON_CHECK_CONSTRAINTS=no
 ENTRYPOINT ["/bin/bash", "-c", "source \"$IDF_PATH/export.sh\" >/dev/null && exec \"$@\"", "--"]

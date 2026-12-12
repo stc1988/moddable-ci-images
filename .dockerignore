@@ -1,2 +1,5 @@
 # SDK sources and binaries are obtained from the same release.
 **
+!scripts/
+scripts/**
+!scripts/deduplicate-tools.py

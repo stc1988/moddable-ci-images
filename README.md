@@ -21,6 +21,7 @@ docker run --rm -w /workspace/esp32-smoke \
 
 アプリは `/workspace` にマウントできます。シミュレーターのみの場合は `--target simulator` を指定します。
 ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s3` のように指定します。
+ESP32 版では、インストールと strip 後のツールから内容・所有者・権限・mtime・拡張属性が一致する64 KiB以上のファイルを毎回抽出し、ハードリンクで共有します。IDF ソースと Python 環境は対象外です。無効にする場合は `--build-arg IDF_DEDUPLICATE_TOOLS=0` を指定します。共有したファイルを直接書き換えると他のパスにも影響するため、ツールを変更する用途では無効にしてください。
 ESP32 版はコンパイル用です。GDB、OpenOCD、clangd も含める場合は `--build-arg IDF_INSTALL_DEBUG_TOOLS=1` を指定します。
 `libstdc++.a` 内のデバッグ情報が必要な場合は `--build-arg IDF_STRIP_LIBSTDCXX_DEBUG=0` を指定します。
 `libc.a`、`libg_nano.a`、`libm.a`、`libm_nano.a` のデバッグ情報は `--build-arg IDF_STRIP_LIBC_DEBUG=0` で保持できます。
