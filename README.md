@@ -62,3 +62,5 @@ Moddable 10.5.0 と ESP-IDF v6.1 を使用するイメージの配布元とラ�
 | Xtensa・RISC-V・ULP ツールチェーンと ROM ELF | [ESP-IDF v6.1 のツール定義](https://github.com/espressif/esp-idf/blob/v6.1/tools/tools.json) · [Espressif の GCC ツールチェーン](https://github.com/espressif/crosstool-NG/tree/esp-15.2.0_20251204) · [ULP 用 binutils](https://github.com/espressif/binutils-gdb/tree/esp32ulp-elf-2.38_20240113) · [ROM ELF](https://github.com/espressif/esp-rom-elfs/releases/tag/20241011) |
 
 イメージのビルド時に行う ESP-IDF のツール選択やライブラリのデバッグ情報削除は、[Dockerfile](Dockerfile) に記載しています。
+
+ESP-IDF の Git 管理情報は保持します。削除すると Moddable 10.5.0 の Linux ビルドが IDF バージョン検出で失敗するため、削減を見送りました。容量と確認結果は [調査記録](reports/idf-git.md) を参照してください。
