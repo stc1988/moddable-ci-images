@@ -49,7 +49,7 @@ jobs:
     with:
       source: ${{ inputs.source }}
       target: ${{ inputs.target }}
-      samples: ${{ inputs.samples }}
+      samples: ${{ fromJSON(format('{0}', inputs.samples)) }}
 
   check-measurements:
     if: github.event_name == 'pull_request'
