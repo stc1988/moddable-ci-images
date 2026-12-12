@@ -1,0 +1,31 @@
+name: Inspect the published ESP32 image
+on:
+  push:
+    branches: [diagnostics/esp32-image-size]
+    paths: [.github/workflows/inspect-esp32-image-size.yml]
+permissions:
+  packages: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      IMAGE: ghcr.io/stc1988/moddable-ci@sha256:072a5dc17ff573af85e4d031eef82e3ecbd7b040b579d9221cc1e916f5dd6dca
+    steps:
+      - name: Read image layers and installed directories
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$IMAGE"
+          docker image inspect --format 'IMAGE_SIZE_BYTES {{.Size}}' "$IMAGE"
+          docker history --no-trunc --format '{{.Size}} | {{.CreatedBy}}' "$IMAGE"
+          docker manifest inspect "$IMAGE" | jq -r '(.layers | map(.size)) as $sizes | "COMPRESSED_LAYERS_BYTES \($sizes | join(","))", "COMPRESSED_TOTAL_BYTES \($sizes | add)"'
+          docker run --rm --pull=never --entrypoint bash "$IMAGE" -ec '
+            echo "DIRECTORIES_APPARENT_BYTES"
+            du -x -B1 --apparent-size --max-depth=2 /opt /usr /var | sort -nr | head -80
+            echo "ESP_IDF_DIRECTORIES_APPARENT_BYTES"
+            du -x -B1 --apparent-size --max-depth=2 /opt/esp/idf /opt/esp/tools | sort -nr | head -80
+            echo "TOOLCHAIN_DIRECTORIES_APPARENT_BYTES"
+            du -x -B1 --apparent-size --max-depth=1 /opt/esp/tools/tools | sort -nr
+          '
