@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Copyright (c) 2026 Moddable Tech, Inc.
-# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 stc1988
+# SPDX-License-Identifier: MIT
 # docker build -t moddable-ci .
 FROM node:22-trixie-slim AS host
 RUN apt-get update && apt-get install -y --no-install-recommends \
