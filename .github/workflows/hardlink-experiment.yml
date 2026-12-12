@@ -1,0 +1,164 @@
+name: Compare installed-tool hardlinks
+
+on:
+  workflow_call:
+    inputs:
+      samples:
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      baseline: ${{ steps.build.outputs.baseline }}
+      hardlinks: ${{ steps.build.outputs.hardlinks }}
+      samples: ${{ steps.build.outputs.samples }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and publish experimental pair
+        id: build
+        env:
+          SAMPLES: ${{ inputs.samples }}
+          OWNER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$SAMPLES" =~ ^([1-9]|10)$ ]]
+          echo "samples=$(jq -cn --argjson n "$SAMPLES" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for variant in baseline hardlinks; do
+            enabled=0
+            [ "$variant" != hardlinks ] || enabled=1
+            image="ghcr.io/${OWNER,,}/moddable-ci:hardlinks-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$variant"
+            docker build --platform linux/amd64 --target esp32 \
+              --build-arg MODDABLE_VERSION=10.5.0 --build-arg "IDF_DEDUPLICATE_TOOLS=$enabled" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --tag "$image" .
+            docker run --rm --pull=never --entrypoint python3 \
+              --mount "type=bind,src=$PWD/scripts/deduplicate-tools.py,dst=/tmp/deduplicate-tools.py,readonly" \
+              "$image" /tmp/deduplicate-tools.py /opt/esp/tools/tools --snapshot > "$variant.json"
+            docker image inspect --format '{{.Size}}' "$image" > "$variant.size"
+            docker push "$image"
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+            echo "$variant=$digest" >> "$GITHUB_OUTPUT"
+          done
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          baseline = json.loads(Path('baseline.json').read_text())
+          hardlinks = json.loads(Path('hardlinks.json').read_text())
+          if baseline['files'] != hardlinks['files']:
+              paths = baseline['files'].keys() | hardlinks['files'].keys()
+              different = [p for p in sorted(paths) if baseline['files'].get(p) != hardlinks['files'].get(p)]
+              raise SystemExit(f'Tool paths, contents or attributes differ: {different[:20]}')
+          saved = baseline['unique_bytes'] - hardlinks['unique_bytes']
+          if saved <= 0:
+              raise SystemExit('Hardlinks did not reduce unique tool bytes')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(f'Verified all {len(baseline["files"])} tool paths: identical content, modes, ownership and xattrs.\n\n')
+              summary.write(f'Unique tool-file bytes saved: {saved:,} ({saved/1e6:.2f} MB).\n\n')
+              for name in ('baseline', 'hardlinks'):
+                  size = int(Path(f'{name}.size').read_text())
+                  summary.write(f'{name} image size: {size:,} bytes.\n\n')
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: tool-snapshots
+          path: |
+            baseline.json
+            hardlinks.json
+            *.size
+
+  verify:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Verify RTTI for both chips and both C libraries
+        env:
+          IMAGE: ${{ needs.prepare.outputs.hardlinks }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$IMAGE"
+          for target in esp32s3 esp32c3; do
+            for libc in PICOLIBC NEWLIB; do
+              docker run --rm --pull=never -e "IDF_TARGET=$target" -e "CI_LIBC=$libc" \
+                -w /opt/esp/idf/examples/cxx/rtti "$IMAGE" bash -ec '
+                  cat sdkconfig.defaults > /tmp/sdkconfig.defaults
+                  printf "\nCONFIG_LIBC_%s=y\n" "$CI_LIBC" >> /tmp/sdkconfig.defaults
+                  idf.py -D SDKCONFIG_DEFAULTS=/tmp/sdkconfig.defaults build
+                  grep -Fx "CONFIG_LIBC_${CI_LIBC}=y" sdkconfig
+                  grep -Eq "(^|[[:space:]/])libc[.]a[(]" build/cpp_rtti.map
+                  grep -qF "libstdc++.a(" build/cpp_rtti.map
+                '
+            done
+          done
+
+  cold-pull:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: ${{ fromJSON(needs.prepare.outputs.samples) }}
+        variant: [baseline, hardlinks]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Measure pull, initialization and CoreS3 build
+        env:
+          IMAGE: ${{ needs.prepare.outputs[matrix.variant] }}
+          COMPRESSION: ${{ matrix.variant }}
+          SAMPLE: ${{ matrix.sample }}
+        run: python3 scripts/benchmark-pull.py "$IMAGE" esp32 measurements
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: hardlink-pull-${{ matrix.variant }}-${{ matrix.sample }}
+          path: measurements/
+          if-no-files-found: error
+
+  summarize:
+    if: always() && needs.prepare.result == 'success'
+    needs: [prepare, verify, cold-pull]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: hardlink-pull-*
+          path: measurements
+      - name: Summarize independent cold pulls
+        env:
+          SAMPLES: ${{ inputs.samples }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+        run: |
+          python3 scripts/summarize-pulls.py measurements "$SAMPLES" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '\nRTTI verification: %s\n' "$VERIFY_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$VERIFY_RESULT" = success

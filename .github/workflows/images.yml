@@ -12,7 +12,17 @@ on:
       - .github/workflows/actions.lock
       - examples/esp32-smoke/**
       - scripts/test-simulator.mjs
+      - scripts/deduplicate-tools.py
   workflow_dispatch:
+    inputs:
+      experiment:
+        description: Compare baseline and hardlinked tools without publishing versioned tags
+        type: boolean
+        default: false
+      samples:
+        description: Fresh runners per image (1–10)
+        type: number
+        default: 10
 
 permissions:
   contents: read
@@ -21,6 +31,24 @@ env:
   MODDABLE_VERSION: '10.5.0'
 
 jobs:
+  hardlink-experiment:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/hardlink-experiment.yml
+    with:
+      samples: ${{ fromJSON(format('{0}', inputs.samples)) }}
+
+  check-deduplication:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+
   check:
     name: Build smoke app for M5Stack CoreS3
     if: github.event_name == 'pull_request'
@@ -110,7 +138,7 @@ jobs:
             moddable-ci:simulator-pr node /tmp/test-simulator.mjs
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.experiment
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
