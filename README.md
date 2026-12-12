@@ -59,6 +59,15 @@ ESP32-S3 と ESP32-C3 では ESP-IDF の C++ RTTI サンプルで Picolibc・New
 シミュレーター版は Xvfb 上で SDK の Math テストを実行します。
 
 イメージに関わるファイルが `main` に反映されたとき（PR のマージを含む）、または手動実行時に GHCR へ登録します。
+通常のビルドでは SDK 10.5.0 を使います。別のバージョンを追加で作る場合は、Actions の `Run workflow` で `moddable_version` に公式リリースタグ（例：`10.1.1`）を指定し、`experiment` を無効のまま実行します。空欄なら既定の 10.5.0 を使います。手動指定はその実行だけに適用され、既定バージョンは変わりません。
+指定したバージョンの `ghcr.io/stc1988/moddable-ci:<sdk-version>-esp32` と `ghcr.io/stc1988/moddable-ci:<sdk-version>-simulator` を登録します。`latest` タグは公開しません。`experiment` が有効な場合は、比較実験用の固定バージョンを使い、`moddable_version` は適用しません。
+
+CLI からも実行できます。
+
+```sh
+gh workflow run images.yml --repo stc1988/moddable-ci-images --ref main -f moddable_version=10.1.1
+```
+
 GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行のイメージを pull し、展開完了までの時間とコンテナの起動・初期化時間を実行サマリーに記録します。認証時間は計測範囲外です。
 サマリーの `Compressed layer size` は GHCR の Linux amd64 用マニフェストに記載された圧縮レイヤーの合計容量です。マニフェストの取得は時間計測の後に行います。
 OCI zstd への変更を見送った理由は [pull 高速化の調査結果](reports/README.md#pull-高速化) を参照してください。
@@ -68,7 +77,7 @@ GHCR パッケージが非公開の場合は、pull する側にパッケージ�
 
 ## Moddable SDK の更新
 
-プロジェクトの `update-moddable-ci-images` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の固定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。
+プロジェクトの `update-moddable-ci-images` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の既定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。既定を変更せず別バージョンを追加する場合は、上記の手動実行を使います。
 
 ## ライセンス
 
