@@ -24,6 +24,7 @@ ESP32 版を特定のチップに絞る場合は `--build-arg IDF_TARGETS=esp32s
 ESP32 版はコンパイル用です。GDB、OpenOCD、clangd も含める場合は `--build-arg IDF_INSTALL_DEBUG_TOOLS=1` を指定します。
 `libstdc++.a` 内のデバッグ情報が必要な場合は `--build-arg IDF_STRIP_LIBSTDCXX_DEBUG=0` を指定します。
 `libc.a`、`libg_nano.a`、`libm.a`、`libm_nano.a` のデバッグ情報は `--build-arg IDF_STRIP_LIBC_DEBUG=0` で保持できます。
+`libgcc.a`、`libstdc++exp.a`、`libsupc++.a`、`libgcov.a` も対象用 strip の `--strip-debug` でデバッグ情報だけを削除します。リンク用シンボルは保持します。これら4種類のデバッグ情報を保持する場合は `--build-arg IDF_STRIP_EXTRA_DEBUG=0` を指定します。既存の2つの strip 設定とは独立しています。ビルドログには追加対象のハードリンクを重複計上しない処理前後の合計バイト数を出力します。[検証記録](reports/extra-strip.md) に容量とビルド確認の結果を記載しています。
 `MODDABLE_VERSION` を省略すると `latest` を使います。キャッシュ済みのビルドで最新リリースを取得し直す場合は `--no-cache` を指定します。
 
 ## PR の検証と GHCR への登録
