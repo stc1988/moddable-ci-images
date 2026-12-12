@@ -45,3 +45,19 @@ GHCR パッケージが非公開の場合は、pull する側にパッケージ�
 ## Moddable SDK の更新
 
 プロジェクトの `update-moddable-ci-images` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の固定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。
+
+## ライセンス
+
+このリポジトリの独自の Dockerfile、ワークフロー、検証コード、ドキュメントには [MIT ライセンス](LICENSE) が適用されます。
+
+GHCR で配布するイメージには、Moddable SDK、ESP-IDF、クロスツールチェーン、ベースイメージや各種パッケージが含まれます。同梱ソフトウェアには、各コンポーネントのライセンスと著作権表示が適用されます。Moddable SDK のライセンス文書はイメージ内の `/opt/moddable/licenses`、ESP-IDF のライセンス文書は `/opt/esp/idf/LICENSE` と各コンポーネントのディレクトリにあります。
+
+Moddable 10.5.0 と ESP-IDF v6.1 を使用するイメージの配布元とライセンス情報は以下を参照してください。
+
+| 同梱ソフトウェア | ソース・ライセンス情報 |
+| --- | --- |
+| Moddable SDK と配布ツール | [10.5.0 のリリース](https://github.com/Moddable-OpenSource/moddable/releases/tag/10.5.0) · [SDK のライセンス](https://github.com/Moddable-OpenSource/moddable/blob/10.5.0/licenses/readme.md) |
+| ESP-IDF | [v6.1 のソース](https://github.com/espressif/esp-idf/tree/v6.1) · [ESP-IDF のライセンス](https://github.com/espressif/esp-idf/blob/v6.1/LICENSE) |
+| Xtensa・RISC-V・ULP ツールチェーンと ROM ELF | [ESP-IDF v6.1 のツール定義](https://github.com/espressif/esp-idf/blob/v6.1/tools/tools.json) · [Espressif の GCC ツールチェーン](https://github.com/espressif/crosstool-NG/tree/esp-15.2.0_20251204) · [ULP 用 binutils](https://github.com/espressif/binutils-gdb/tree/esp32ulp-elf-2.38_20240113) · [ROM ELF](https://github.com/espressif/esp-rom-elfs/releases/tag/20241011) |
+
+イメージのビルド時に行う ESP-IDF のツール選択やライブラリのデバッグ情報削除は、[Dockerfile](Dockerfile) に記載しています。
