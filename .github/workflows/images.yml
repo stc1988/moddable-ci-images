@@ -12,7 +12,26 @@ on:
       - .github/workflows/actions.lock
       - examples/esp32-smoke/**
       - scripts/test-simulator.mjs
+      - scripts/check-layer-prefix.py
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Publish images or compare fixed gzip/zstd images
+        type: choice
+        options: [publish, compare]
+        default: publish
+      source:
+        description: 'Comparison source (Linux amd64 gzip manifest digest)'
+        default: ghcr.io/stc1988/moddable-ci@sha256:6327147b2b0c8ef97b661e3d6661ece030e3d529aef4d20858aee7b4e6ee3c0e
+      target:
+        description: Comparison functionality to check
+        type: choice
+        options: [esp32, simulator]
+        default: esp32
+      samples:
+        description: Comparison samples per format (1–20)
+        type: number
+        default: 10
 
 permissions:
   contents: read
@@ -21,6 +40,26 @@ env:
   MODDABLE_VERSION: '10.5.0'
 
 jobs:
+  compare-pulls:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/pull-performance.yml
+    with:
+      source: ${{ inputs.source }}
+      target: ${{ inputs.target }}
+      samples: ${{ inputs.samples }}
+
+  check-measurements:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+
   check:
     name: Build smoke app for M5Stack CoreS3
     if: github.event_name == 'pull_request'
@@ -110,42 +149,92 @@ jobs:
             moddable-ci:simulator-pr node /tmp/test-simulator.mjs
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && inputs.mode != 'compare'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [esp32, simulator]
+    outputs:
+      simulator: ${{ steps.publish.outputs.simulator }}
+      esp32: ${{ steps.publish.outputs.esp32 }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Build image
+      - name: Build and publish both targets with shared layers
+        id: publish
         env:
-          TARGET: ${{ matrix.target }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          image="ghcr.io/${OWNER,,}/moddable-ci"
-          docker build --platform linux/amd64 --target "$TARGET" \
-            --build-arg "MODDABLE_VERSION=$MODDABLE_VERSION" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$image:$MODDABLE_VERSION-$TARGET" \
-            --tag "$image:run-$GITHUB_RUN_ID-$TARGET" .
-      - name: Push to GHCR
-        env:
-          TARGET: ${{ matrix.target }}
           OWNER: ${{ github.repository_owner }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           image="ghcr.io/${OWNER,,}/moddable-ci"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$MODDABLE_VERSION-$TARGET"
-          docker push "$image:run-$GITHUB_RUN_ID-$TARGET"
+          # Both builds use the same daemon and build cache, including the SDK COPY.
+          for target in simulator esp32; do
+            docker build --platform linux/amd64 --target "$target" \
+              --build-arg "MODDABLE_VERSION=$MODDABLE_VERSION" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$image:$MODDABLE_VERSION-$target" \
+              --tag "$image:run-$GITHUB_RUN_ID-$target" .
+            docker push "$image:$MODDABLE_VERSION-$target"
+            docker push "$image:run-$GITHUB_RUN_ID-$target"
+            docker buildx imagetools inspect --raw "$image:run-$GITHUB_RUN_ID-$target" > "$target.json"
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image:run-$GITHUB_RUN_ID-$target")
+            echo "$target=$digest" >> "$GITHUB_OUTPUT"
+          done
+          python3 scripts/check-layer-prefix.py simulator.json esp32.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+  benchmark-shared:
+    name: Measure shared layers (${{ matrix.first }} first)
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [simulator, esp32]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Pull both images on the same daemon
+        env:
+          FIRST_TARGET: ${{ matrix.first }}
+          SIMULATOR: ${{ needs.publish.outputs.simulator }}
+          ESP32: ${{ needs.publish.outputs.esp32 }}
+        run: |
+          first="$SIMULATOR"
+          second="$ESP32"
+          if [ "$FIRST_TARGET" = esp32 ]; then
+            first="$ESP32"
+            second="$SIMULATOR"
+          fi
+          docker pull "$first"
+          start=$(date +%s%3N)
+          docker pull "$second"
+          finished=$(date +%s%3N)
+          docker buildx imagetools inspect --raw "$first" > first.json
+          docker buildx imagetools inspect --raw "$second" > second.json
+          bytes=$(jq -s '[.[0].layers[].digest] as $cached |
+            [.[1].layers[] | select(.digest as $d | $cached | index($d) | not) | .size] | add // 0' \
+            first.json second.json)
+          {
+            printf '### Shared-layer pull · %s first\n\n' "$FIRST_TARGET"
+            printf 'First: `%s`\n\nSecond: `%s`\n\n' "$first" "$second"
+            awk -v ms="$((finished - start))" -v bytes="$bytes" 'BEGIN {
+              printf "Second pull and unpack: %.2f sec\n\n", ms / 1000
+              printf "Compressed blobs absent from first image: %.2f MB\n", bytes / 1000000
+            }'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   benchmark:
     needs: publish
@@ -169,9 +258,9 @@ jobs:
       - name: Measure pull and startup
         env:
           TARGET: ${{ matrix.target }}
-          OWNER: ${{ github.repository_owner }}
+          IMAGE: ${{ needs.publish.outputs[matrix.target] }}
         run: |
-          image="ghcr.io/${OWNER,,}/moddable-ci:run-$GITHUB_RUN_ID-$TARGET"
+          image="$IMAGE"
           echo "CI_IMAGE=$image" >> "$GITHUB_ENV"
           start=$(date +%s%3N)
           docker pull "$image"
@@ -185,7 +274,7 @@ jobs:
           if jq -e 'has("manifests")' <<< "$manifest" >/dev/null; then
             digest=$(jq -er 'first(.manifests[] |
               select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest)' <<< "$manifest")
-            manifest=$(docker buildx imagetools inspect --raw "${image%:*}@$digest")
+            manifest=$(docker buildx imagetools inspect --raw "${image%@*}@$digest")
           fi
           compressed_bytes=$(jq -er '.layers | map(.size) | add // 0' <<< "$manifest")
 

@@ -40,6 +40,30 @@ GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行の
 ESP32 版は、CoreS3 ビルド単体の所要時間と、pull・展開・起動を含む合計も記録します。
 GHCR パッケージが非公開の場合は、pull する側にパッケージの読み取り権限が必要です。
 
+公開時は同じ Docker daemon で simulator → ESP32 の順にビルドし、共通の apt 層と SDK 層を再利用します。公開した manifest の全 simulator レイヤーが ESP32 の先頭と一致することも検証します。公開後の通常の cold benchmark は引き続き別 VM で実行し、公開時に確定した digest を使用します。別のジョブでは同一 daemon で両イメージを順に pull し、順序ごとの2個目の所要時間と、最初のイメージに含まれない圧縮 blob の合計容量を記録します。この容量は manifest からの計算値です。
+
+## gzip と zstd の比較
+
+[Compare gzip and OCI zstd cold pulls](https://github.com/stc1988/moddable-ci-images/actions/workflows/pull-performance.yml) を手動実行すると、固定した公開イメージを OCI zstd level 6 に再圧縮し、gzip の元イメージと比較できます。既定のバージョンタグは gzip のままです。
+
+- `source`: Linux amd64 の gzip イメージの `ghcr.io/...@sha256:...` を指定します。index ではなく単一プラットフォームの manifest digest が必要です。
+- `target`: `esp32` は CoreS3 ビルド、`simulator` は Xvfb 上の Math テストを実行します。入力イメージと一致させてください。
+- `samples`: 各形式の新規 Ubuntu 24.04 x64 VM 数。既定10回、最大20回です。
+
+マージ前は既存の `images.yml` の手動実行で `mode=compare` を指定すると、PR ブランチにある同じ計測処理を呼び出せます。このモードではバージョンタグの公開ジョブを実行しません。
+
+```sh
+gh workflow run images.yml --ref codex/pull-performance -f mode=compare -f target=esp32 -f samples=10
+```
+
+BuildKit の registry exporter に `oci-mediatypes=true,compression=zstd,compression-level=6,force-compression=true` を指定し、既存の全レイヤーを変換します。変換後に `rootfs.diff_ids` 配列と実行設定が元イメージと一致し、全レイヤーが OCI zstd であることを確認します。候補は `pull-<run-id>-<attempt>-zstd` タグへ公開し、計測には確定した digest を使います。[Docker exporter の設定](https://docs.docker.com/build/exporters/image-registry/)
+
+各 VM では通常の `docker pull`、初回起動・初期化、CoreS3 ビルドまたは Math テストを一度ずつ計測します。認証と manifest 取得は計測範囲外です。Docker・runner image・CPU・ディスク情報、時刻付きの pull ログ、`vmstat` の CPU/I/O 統計、JSON の結果を artifact に保存します。サマリーには方式ごとの中央値・最小・最大を示し、失敗・欠落した試行がある場合は比較を未完了として扱います。別 VM の job container でも両形式の取得と同じ機能テストを確認します。
+
+標準 hosted runner で実測結果と job container の互換性を確認してから、既定タグの圧縮形式を判断します。転送量の減少だけでは展開時間の短縮を保証しません。全層を再圧縮するため、gzip の他イメージとの圧縮 blob の共有は失われます。同時期の独立した VM の比較にも環境のばらつきがあるため、所要時間の分布を確認してください。
+
+ツールチェーンのハードリンク化と Python の `__pycache__` 削除は適用していません。これらはファイル内容・属性・各コマンド名での動作や初期化時間を別に検証する必要があります。
+
 比較の目安は [stack-chan のキャッシュ命中時のジョブ](https://github.com/stack-chan/stack-chan/actions/runs/48709253345/job/149728109964) の復元 46.5 秒、Setup 全体 1 分 27 秒です。環境を使えるようになるまでの比較には Setup 全体を使います。構成差があるため、方式だけの比較には同じ SDK・ESP-IDF・チップ範囲での測定が必要です。
 
 前回の Linux arm64 ローカルビルドでは、Moddable 10.5.0 と ESP-IDF v6.1 の全チップ版が約 6.54 GB（非圧縮）で、CoreS3 向けの balls のデバッグビルドが成功しました。
