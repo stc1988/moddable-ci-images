@@ -52,6 +52,7 @@ ARG IDF_VERSION
 ARG IDF_TARGETS=all
 ARG IDF_INSTALL_DEBUG_TOOLS=0
 ARG IDF_STRIP_LIBSTDCXX_DEBUG=1
+ARG IDF_STRIP_LIBC_DEBUG=1
 ENV IDF_PATH=/opt/esp/idf
 ENV IDF_TOOLS_PATH=/opt/esp/tools
 RUN <<'BUILD'
@@ -88,13 +89,22 @@ PY
 fi
 
 python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install required --targets="$IDF_TARGETS"
+archives=()
 if [ "$IDF_STRIP_LIBSTDCXX_DEBUG" = 1 ]; then
+	archives+=(libstdc++.a)
+fi
+if [ "$IDF_STRIP_LIBC_DEBUG" = 1 ]; then
+	archives+=(libc.a libg_nano.a libm.a libm_nano.a)
+fi
+if [ "${#archives[@]}" -gt 0 ]; then
 	for target in xtensa-esp-elf riscv32-esp-elf; do
 		tool_dir="$IDF_TOOLS_PATH/tools/$target"
 		[ -d "$tool_dir" ] || continue
 		for toolchain in "$tool_dir"/*/"$target"; do
-			find "$toolchain" -type f -name 'libstdc++.a' \
-				-exec "$toolchain/bin/$target-strip" --strip-debug {} +
+			for archive in "${archives[@]}"; do
+				find "$toolchain" -type f -name "$archive" \
+					-exec "$toolchain/bin/$target-strip" --strip-debug {} +
+			done
 		done
 	done
 fi
