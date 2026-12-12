@@ -109,6 +109,52 @@ if [ "${#archives[@]}" -gt 0 ]; then
 	done
 fi
 python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env
+# Prune in the install layer so removed files do not remain in a lower layer.
+printf 'ESP-IDF docs/examples before pruning (KiB):\n'
+du -sk "$IDF_PATH/docs" "$IDF_PATH/examples"
+python3 - <<'PY_PRUNE'
+import os
+from pathlib import Path
+import re
+
+root = Path(os.environ["IDF_PATH"])
+# RTTI is used by CI. Keep shared components and the console components used
+# by tools/test_apps/storage/sdmmc_console, plus docs used by the header checker.
+keep_dirs = [root / p for p in (
+    "examples/cxx/rtti", "examples/common_components",
+    "examples/system/console/advanced/components", "docs/doxygen",
+)]
+legal = re.compile(r"license|copyright|notice|copying|authors|patents", re.I)
+files = [p for name in ("docs", "examples") for p in (root / name).rglob("*")
+         if p.is_file() or p.is_symlink()]
+keep = {p for p in files if legal.search(p.name) or ".git" in p.parts
+        or p == root / "examples/README.md"
+        or any(k in p.parents for k in keep_dirs)}
+# Resolve retained symlinks before deleting anything, including directory links.
+pending = list(keep)
+while pending:
+    p = pending.pop()
+    if not p.is_symlink():
+        continue
+    target = p.resolve(strict=True)
+    if root not in target.parents:
+        continue
+    targets = {target}
+    if target.is_dir():
+        targets.update(target.rglob("*"))
+    for target in targets - keep:
+        keep.add(target)
+        pending.append(target)
+for p in files:
+    if p not in keep:
+        p.unlink()
+for name in ("docs", "examples"):
+    for p in sorted((root / name).rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        if p.is_dir() and not p.is_symlink() and not any(p.iterdir()):
+            p.rmdir()
+PY_PRUNE
+printf 'ESP-IDF docs/examples after pruning (KiB):\n'
+du -sk "$IDF_PATH/docs" "$IDF_PATH/examples"
 rm -rf "$IDF_TOOLS_PATH/dist" /root/.cache/pip
 BUILD
 ENV IDF_PYTHON_CHECK_CONSTRAINTS=no

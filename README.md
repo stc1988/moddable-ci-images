@@ -43,6 +43,10 @@ GHCR パッケージが非公開の場合は、pull する側にパッケージ�
 
 前回の Linux arm64 ローカルビルドでは、Moddable 10.5.0 と ESP-IDF v6.1 の全チップ版が約 6.54 GB（非圧縮）で、CoreS3 向けの balls のデバッグビルドが成功しました。
 
+ESP32 イメージでは ESP-IDF の docs/examples の大部分を省略します。CI 用の `examples/cxx/rtti`、`examples/common_components`、ツールが参照する console の共有部品と `docs/doxygen`、ライセンス・著作権表示は保持します。RTTI 以外の IDF サンプルやローカルのプログラミングガイド、IDF 自身の一部の開発テストを利用する場合は、対応する ESP-IDF ソースを別途取得してください。Moddable の examples/tests と ESP-IDF の Git 管理情報は保持します。
+
+追跡ファイルを省略するため、Git の dirty 表記が付きます。既定設定はツール定義の変更ですでに dirty ですが、`IDF_INSTALL_DEBUG_TOOLS=1` でも dirty になります。詳しくは [検証記録](reports/idf-docs-examples.md) を参照してください。
+
 ## Moddable SDK の更新
 
 プロジェクトの `update-moddable-ci-images` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の固定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。
