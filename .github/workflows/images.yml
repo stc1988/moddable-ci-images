@@ -15,6 +15,11 @@ on:
       - scripts/deduplicate-tools.py
   workflow_dispatch:
     inputs:
+      moddable_version:
+        description: SDK release tag for normal image builds (blank uses the default)
+        type: string
+        required: false
+        default: ''
       experiment:
         description: Compare baseline and hardlinked tools without publishing versioned tags
         type: boolean
@@ -28,7 +33,7 @@ permissions:
   contents: read
 
 env:
-  MODDABLE_VERSION: '10.1.1'
+  MODDABLE_VERSION: ${{ inputs.moddable_version || '10.5.0' }}
 
 jobs:
   hardlink-experiment:
