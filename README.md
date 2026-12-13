@@ -10,6 +10,25 @@ Moddable SDK アプリの CI 向け Docker イメージ。SDK ソースと Linux
 両方のイメージに TypeScript と ESLint を含みます。`mcconfig` で `-tc` と `-lc` を指定するとチェックを追加できます。
 GitHub Actions では Linux amd64 版を配信し、Dockerfile は Linux arm64 の配布ツールにも対応しています。
 
+## イメージが提供する環境
+
+両イメージで次の環境を利用できます。
+
+| 項目 | 内容 |
+| --- | --- |
+| `MODDABLE` | `/opt/moddable` |
+| `PATH` | SDK の `node_modules/.bin` と `build/bin/lin/release` を追加済み。`mcconfig` などを直接実行可能 |
+| SDK バージョン | `/opt/moddable/.release-version` に取得したリリースタグを記録 |
+| 基本ツール | Node.js 22・npm、Bash、C/C++ ビルドツール、Git、pkg-config、procps、`unzip` |
+| シミュレーター | GTK 3・ALSA の開発ライブラリ、Xvfb、xauth |
+| 静的検査 | TypeScript 5、ESLint 9、typescript-eslint 8 |
+
+SDK の利用に旧セットアップ処理の `xs-dev-export.sh` を読み込む必要はありません。
+ESP32 版では `IDF_PATH=/opt/esp/idf` と `IDF_TOOLS_PATH=/opt/esp/tools` を設定し、コンテナ起動時に `export.sh` で ESP-IDF を初期化します。
+
+Emscripten とブラウザは含みません。WASM のビルドでは利用側のジョブで必要なバージョンの Emscripten をセットアップし、ブラウザテストではブラウザとその実行に必要な OS パッケージを追加してください。
+GitHub の Ubuntu runner にプリインストールされたツールはコンテナ内には引き継がれないため、後続ステップが使うツールも確認してください。
+
 ## ビルドと実行
 
 ```sh
@@ -57,6 +76,7 @@ ESP-IDF の Git 管理情報は保持します。削除すると Moddable 10.5.0
 PR の実行サマリーには、イメージのローカル容量（非圧縮）、イメージのビルド時間、コンテナの起動・初期化時間、CoreS3 ビルドの所要時間と終了コードを記録します。
 ESP32-S3 と ESP32-C3 では ESP-IDF の C++ RTTI サンプルで Picolibc・Newlib 両方の `libc.a` と `libstdc++.a` へのリンクも確認します。
 シミュレーター版は Xvfb 上で SDK の Math テストを実行します。
+両イメージで `unzip` による ZIP の展開と内容の一致を確認します。この確認は GHCR への登録前にも実行します。
 
 イメージに関わるファイルが `main` に反映されたとき（PR のマージを含む）、または手動実行時に GHCR へ登録します。
 GHCR に push した後、別の Ubuntu 24.04 x64 ランナーで同じ実行のイメージを pull し、展開完了までの時間とコンテナの起動・初期化時間を実行サマリーに記録します。認証時間は計測範囲外です。

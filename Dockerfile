@@ -4,7 +4,7 @@
 # docker build -t moddable-ci .
 FROM node:22-trixie-slim AS host
 RUN apt-get update && apt-get install -y --no-install-recommends \
-		build-essential ca-certificates git pkg-config procps \
+		build-essential ca-certificates git pkg-config procps unzip \
 		libgtk-3-dev libasound2-dev xvfb xauth \
 	&& rm -rf /var/lib/apt/lists/*
 ENV MODDABLE=/opt/moddable
@@ -14,7 +14,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 FROM host AS sdk-download
 ARG TARGETARCH
 ARG MODDABLE_VERSION=latest
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip \
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
 	&& rm -rf /var/lib/apt/lists/* \
 	&& case "$TARGETARCH" in \
 		amd64) asset=moddable-tools-lin64.zip ;; \
@@ -62,7 +62,7 @@ set -e
 apt-get update
 apt-get install -y --no-install-recommends \
 	bison bzip2 cmake flex gperf libffi-dev libssl-dev libusb-1.0-0 \
-	ninja-build python3 python3-venv unzip wget xz-utils
+	ninja-build python3 python3-venv wget xz-utils
 rm -rf /var/lib/apt/lists/*
 
 idf_version="${IDF_VERSION:-$(node -p 'require(process.env.MODDABLE + "/build/devices/esp32/manifest.json").build?.EXPECTED_ESP_IDF || ""')}"
