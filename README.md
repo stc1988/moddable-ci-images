@@ -17,6 +17,7 @@ GitHub Actions では Linux amd64 版を配信し、Dockerfile は Linux arm64 �
 | 項目 | 内容 |
 | --- | --- |
 | `MODDABLE` | `/opt/moddable` |
+| `FONTBM` | `/opt/moddable/build/bin/lin/release/fontbm` |
 | `PATH` | SDK の `node_modules/.bin` と `build/bin/lin/release` を追加済み。`mcconfig` などを直接実行可能 |
 | SDK バージョン | `/opt/moddable/.release-version` に取得したリリースタグを記録 |
 | 基本ツール | Node.js 22・npm、Bash、C/C++ ビルドツール、Git、pkg-config、procps、`unzip` |
@@ -76,7 +77,7 @@ ESP-IDF の Git 管理情報は保持します。削除すると Moddable 10.5.0
 PR の実行サマリーには、イメージのローカル容量（非圧縮）、イメージのビルド時間、コンテナの起動・初期化時間、CoreS3 ビルドの所要時間と終了コードを記録します。
 ESP32-S3 と ESP32-C3 では ESP-IDF の C++ RTTI サンプルで Picolibc・Newlib 両方の `libc.a` と `libstdc++.a` へのリンクも確認します。
 シミュレーター版は Xvfb 上で SDK の Math テストを実行します。
-両イメージで `unzip` による ZIP の展開と内容の一致を確認します。この確認は GHCR への登録前にも実行します。
+両イメージで `unzip` による ZIP の展開と内容の一致、`FONTBM` が指すツールによる TTF からの `.fnt` と `.png` の生成を確認します。この確認は GHCR への登録前にも実行します。
 
 イメージに関わるファイルが `main` に反映されたとき（PR のマージを含む）、または手動実行時に GHCR へ登録します。
 通常のビルドでは SDK 10.5.0 を使います。別のバージョンを追加で作る場合は、Actions の `Run workflow` で `moddable_version` に公式リリースタグ（例：`10.1.1`）を指定し、`experiment` を無効のまま実行します。空欄なら既定の 10.5.0 を使います。手動指定はその実行だけに適用され、既定バージョンは変わりません。

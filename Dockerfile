@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 		libgtk-3-dev libasound2-dev xvfb xauth \
 	&& rm -rf /var/lib/apt/lists/*
 ENV MODDABLE=/opt/moddable
+ENV FONTBM="${MODDABLE}/build/bin/lin/release/fontbm"
 ENV PATH="${MODDABLE}/node_modules/.bin:${MODDABLE}/build/bin/lin/release:${PATH}"
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 

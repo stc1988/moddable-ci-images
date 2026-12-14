@@ -12,7 +12,7 @@ on:
       - .github/workflows/actions.lock
       - examples/esp32-smoke/**
       - scripts/test-simulator.mjs
-      - scripts/test-unzip.sh
+      - scripts/test-image-tools.sh
       - scripts/deduplicate-tools.py
   workflow_dispatch:
     inputs:
@@ -97,11 +97,11 @@ jobs:
             printf "| CoreS3 build (exit %d) | %.2f sec |\n", result, build_ms / 1000
           }' | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$result"
-      - name: Verify ZIP extraction in the ESP32 image
+      - name: Verify ZIP extraction and bitmap font generation in the ESP32 image
         run: |
           docker run --rm --pull=never \
-            --mount "type=bind,src=$PWD/scripts/test-unzip.sh,dst=/tmp/test-unzip.sh,readonly" \
-            moddable-ci:pr bash /tmp/test-unzip.sh
+            --mount "type=bind,src=$PWD/scripts/test-image-tools.sh,dst=/tmp/test-image-tools.sh,readonly" \
+            moddable-ci:pr bash /tmp/test-image-tools.sh
       - name: Verify Picolibc and Newlib for Xtensa and RISC-V
         run: |
           for target in esp32s3 esp32c3; do
@@ -148,11 +148,11 @@ jobs:
             --mount "type=bind,src=$PWD/scripts/test-simulator.mjs,dst=/tmp/test-simulator.mjs,readonly" \
             moddable-ci:simulator-pr node /tmp/test-simulator.mjs
 
-      - name: Verify ZIP extraction in the simulator image
+      - name: Verify ZIP extraction and bitmap font generation in the simulator image
         run: |
           docker run --rm --pull=never \
-            --mount "type=bind,src=$PWD/scripts/test-unzip.sh,dst=/tmp/test-unzip.sh,readonly" \
-            moddable-ci:simulator-pr bash /tmp/test-unzip.sh
+            --mount "type=bind,src=$PWD/scripts/test-image-tools.sh,dst=/tmp/test-image-tools.sh,readonly" \
+            moddable-ci:simulator-pr bash /tmp/test-image-tools.sh
 
   publish:
     if: github.event_name != 'pull_request' && !inputs.experiment
@@ -181,15 +181,15 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$image:$MODDABLE_VERSION-$TARGET" \
             --tag "$image:run-$GITHUB_RUN_ID-$TARGET" .
-      - name: Verify ZIP extraction before publishing
+      - name: Verify ZIP extraction and bitmap font generation before publishing
         env:
           TARGET: ${{ matrix.target }}
           OWNER: ${{ github.repository_owner }}
         run: |
           image="ghcr.io/${OWNER,,}/moddable-ci:$MODDABLE_VERSION-$TARGET"
           docker run --rm --pull=never \
-            --mount "type=bind,src=$PWD/scripts/test-unzip.sh,dst=/tmp/test-unzip.sh,readonly" \
-            "$image" bash /tmp/test-unzip.sh
+            --mount "type=bind,src=$PWD/scripts/test-image-tools.sh,dst=/tmp/test-image-tools.sh,readonly" \
+            "$image" bash /tmp/test-image-tools.sh
       - name: Push to GHCR
         env:
           TARGET: ${{ matrix.target }}
