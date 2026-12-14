@@ -13,11 +13,11 @@ ENV PATH="${MODDABLE}/node_modules/.bin:${MODDABLE}/build/bin/lin/release:${PATH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 FROM host AS sdk-download
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+	&& rm -rf /var/lib/apt/lists/*
 ARG TARGETARCH
 ARG MODDABLE_VERSION=latest
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
-	&& rm -rf /var/lib/apt/lists/* \
-	&& case "$TARGETARCH" in \
+RUN case "$TARGETARCH" in \
 		amd64) asset=moddable-tools-lin64.zip ;; \
 		arm64) asset=moddable-tools-lin64arm.zip ;; \
 		*) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
@@ -38,106 +38,50 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 	&& mkdir -p "$MODDABLE/build/bin/lin/debug" \
 	&& ln -s ../release/mcsim "$MODDABLE/build/bin/lin/debug/mcsim" \
 	&& printf '%s\n' "$tag" > "$MODDABLE/.release-version" \
-	&& npm install --prefix "$MODDABLE" --no-save --no-audit --no-fund \
+	&& rm -f /tmp/sdk.tar.gz /tmp/tools.zip /tmp/release.json
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+	npm install --prefix "$MODDABLE" --no-save --no-audit --no-fund \
 		typescript@5 eslint@9 @eslint/js@9 typescript-eslint@8 \
 	&& npm install --prefix "$MODDABLE/tools/xsbug-log" --omit=dev --no-audit --no-fund \
 	&& rm -rf "$MODDABLE/documentation" "$MODDABLE/guides" "$MODDABLE/.github"
 
 FROM host AS simulator
-COPY --from=sdk-download /opt/moddable /opt/moddable
+COPY --link --from=sdk-download /opt/moddable /opt/moddable
 WORKDIR /workspace
 CMD ["bash"]
 
-FROM simulator AS esp32
+# Only the resolved tag determines whether the IDF checkout needs refreshing.
+FROM host AS idf-version
 ARG IDF_VERSION
-ARG IDF_TARGETS=all
-ARG IDF_INSTALL_DEBUG_TOOLS=0
-ARG IDF_STRIP_LIBSTDCXX_DEBUG=1
-ARG IDF_STRIP_LIBC_DEBUG=1
-ARG IDF_STRIP_EXTRA_DEBUG=1
-ARG IDF_DEDUPLICATE_TOOLS=1
+RUN --mount=type=bind,from=sdk-download,source=/opt/moddable/build/devices/esp32/manifest.json,target=/tmp/manifest.json <<'BUILD'
+set -e
+idf_version="${IDF_VERSION:-$(node -p 'require("/tmp/manifest.json").build?.EXPECTED_ESP_IDF || ""')}"
+if [ -z "$idf_version" ]; then
+	echo "SDK has no EXPECTED_ESP_IDF; set --build-arg IDF_VERSION=<tag>" >&2
+	exit 1
+fi
+printf '%s\n' "$idf_version" > /idf-version
+BUILD
+
+FROM host AS esp-base
 ENV IDF_PATH=/opt/esp/idf
 ENV IDF_TOOLS_PATH=/opt/esp/tools
-RUN --mount=type=bind,source=scripts/deduplicate-tools.py,target=/tmp/deduplicate-tools.py <<'BUILD'
+RUN <<'BUILD'
 set -e
 apt-get update
 apt-get install -y --no-install-recommends \
 	bison bzip2 cmake flex gperf libffi-dev libssl-dev libusb-1.0-0 \
 	ninja-build python3 python3-venv wget xz-utils
 rm -rf /var/lib/apt/lists/*
+BUILD
 
-idf_version="${IDF_VERSION:-$(node -p 'require(process.env.MODDABLE + "/build/devices/esp32/manifest.json").build?.EXPECTED_ESP_IDF || ""')}"
-if [ -z "$idf_version" ]; then
-	echo "SDK has no EXPECTED_ESP_IDF; set --build-arg IDF_VERSION=<tag>" >&2
-	exit 1
-fi
-git clone --branch "$idf_version" --depth 1 --recursive --shallow-submodules \
+FROM esp-base AS idf-source
+COPY --from=idf-version /idf-version /idf-version
+RUN <<'BUILD'
+set -e
+git clone --branch "$(cat /idf-version)" --depth 1 --recursive --shallow-submodules \
 	https://github.com/espressif/esp-idf.git "$IDF_PATH"
 
-if [ "$IDF_INSTALL_DEBUG_TOOLS" = 0 ]; then
-	# Keep installation and export.sh in agreement about which tools are required.
-	python3 - "$IDF_PATH/tools/tools.json" <<'PY'
-import json
-from pathlib import Path
-import sys
-
-manifest = Path(sys.argv[1])
-metadata = json.loads(manifest.read_text())
-optional_tools = {"xtensa-esp-elf-gdb", "riscv32-esp-elf-gdb", "openocd-esp32", "esp-clangd"}
-for tool in metadata["tools"]:
-    if tool["name"] in optional_tools and tool["install"] == "always":
-        tool["install"] = "on_request"
-manifest.write_text(json.dumps(metadata, indent=2) + "\n")
-PY
-fi
-
-python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install required --targets="$IDF_TARGETS"
-archives=()
-if [ "$IDF_STRIP_LIBSTDCXX_DEBUG" = 1 ]; then
-	archives+=(libstdc++.a)
-fi
-if [ "$IDF_STRIP_LIBC_DEBUG" = 1 ]; then
-	archives+=(libc.a libg_nano.a libm.a libm_nano.a)
-fi
-extra_archives=(libgcc.a libstdc++exp.a libsupc++.a libgcov.a)
-extra_paths=()
-if [ "$IDF_STRIP_EXTRA_DEBUG" = 1 ]; then
-	archives+=("${extra_archives[@]}")
-	for target in xtensa-esp-elf riscv32-esp-elf; do
-		tool_dir="$IDF_TOOLS_PATH/tools/$target"
-		[ -d "$tool_dir" ] || continue
-		for toolchain in "$tool_dir"/*/"$target"; do
-			for archive in "${extra_archives[@]}"; do
-				while IFS= read -r -d '' path; do
-					extra_paths+=("$path")
-				done < <(find "$toolchain" -type f -name "$archive" -print0)
-			done
-		done
-	done
-fi
-# GNU du counts each inode once across all paths, including multilib hardlinks.
-if [ "${#extra_paths[@]}" -gt 0 ]; then
-	printf 'Extra archive bytes before strip: '
-	du -cb "${extra_paths[@]}" | tail -n 1
-fi
-if [ "${#archives[@]}" -gt 0 ]; then
-	for target in xtensa-esp-elf riscv32-esp-elf; do
-		tool_dir="$IDF_TOOLS_PATH/tools/$target"
-		[ -d "$tool_dir" ] || continue
-		for toolchain in "$tool_dir"/*/"$target"; do
-			for archive in "${archives[@]}"; do
-				find "$toolchain" -type f -name "$archive" \
-					-exec "$toolchain/bin/$target-strip" --strip-debug {} +
-			done
-		done
-	done
-fi
-if [ "${#extra_paths[@]}" -gt 0 ]; then
-	printf 'Extra archive bytes after strip: '
-	du -cb "${extra_paths[@]}" | tail -n 1
-fi
-python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env
-# Prune in the install layer so removed files do not remain in a lower layer.
 printf 'ESP-IDF docs/examples before pruning (KiB):\n'
 du -sk "$IDF_PATH/docs" "$IDF_PATH/examples"
 python3 - <<'PY_PRUNE'
@@ -183,13 +127,101 @@ for name in ("docs", "examples"):
 PY_PRUNE
 printf 'ESP-IDF docs/examples after pruning (KiB):\n'
 du -sk "$IDF_PATH/docs" "$IDF_PATH/examples"
+BUILD
+
+FROM idf-source AS idf-tools
+ARG IDF_INSTALL_DEBUG_TOOLS=0
+ARG IDF_TARGETS=all
+RUN <<'BUILD'
+set -e
+if [ "$IDF_INSTALL_DEBUG_TOOLS" = 0 ]; then
+	# Keep installation and export.sh in agreement about which tools are required.
+	python3 - "$IDF_PATH/tools/tools.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+manifest = Path(sys.argv[1])
+metadata = json.loads(manifest.read_text())
+optional_tools = {"xtensa-esp-elf-gdb", "riscv32-esp-elf-gdb", "openocd-esp32", "esp-clangd"}
+for tool in metadata["tools"]:
+    if tool["name"] in optional_tools and tool["install"] == "always":
+        tool["install"] = "on_request"
+manifest.write_text(json.dumps(metadata, indent=2) + "\n")
+PY
+fi
+
+python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install required --targets="$IDF_TARGETS"
+python3 "$IDF_PATH/tools/idf_tools.py" --non-interactive install-python-env
 rm -rf "$IDF_TOOLS_PATH/dist" /root/.cache/pip
+BUILD
+
+ARG IDF_STRIP_LIBSTDCXX_DEBUG=1
+ARG IDF_STRIP_LIBC_DEBUG=1
+ARG IDF_STRIP_EXTRA_DEBUG=1
+RUN <<'BUILD'
+set -e
+archives=()
+if [ "$IDF_STRIP_LIBSTDCXX_DEBUG" = 1 ]; then
+	archives+=(libstdc++.a)
+fi
+if [ "$IDF_STRIP_LIBC_DEBUG" = 1 ]; then
+	archives+=(libc.a libg_nano.a libm.a libm_nano.a)
+fi
+extra_archives=(libgcc.a libstdc++exp.a libsupc++.a libgcov.a)
+extra_paths=()
+if [ "$IDF_STRIP_EXTRA_DEBUG" = 1 ]; then
+	archives+=("${extra_archives[@]}")
+	for target in xtensa-esp-elf riscv32-esp-elf; do
+		tool_dir="$IDF_TOOLS_PATH/tools/$target"
+		[ -d "$tool_dir" ] || continue
+		for toolchain in "$tool_dir"/*/"$target"; do
+			for archive in "${extra_archives[@]}"; do
+				while IFS= read -r -d '' path; do
+					extra_paths+=("$path")
+				done < <(find "$toolchain" -type f -name "$archive" -print0)
+			done
+		done
+	done
+fi
+# GNU du counts each inode once across all paths, including multilib hardlinks.
+if [ "${#extra_paths[@]}" -gt 0 ]; then
+	printf 'Extra archive bytes before strip: '
+	du -cb "${extra_paths[@]}" | tail -n 1
+fi
+if [ "${#archives[@]}" -gt 0 ]; then
+	for target in xtensa-esp-elf riscv32-esp-elf; do
+		tool_dir="$IDF_TOOLS_PATH/tools/$target"
+		[ -d "$tool_dir" ] || continue
+		for toolchain in "$tool_dir"/*/"$target"; do
+			for archive in "${archives[@]}"; do
+				find "$toolchain" -type f -name "$archive" \
+					-exec "$toolchain/bin/$target-strip" --strip-debug {} +
+			done
+		done
+	done
+fi
+if [ "${#extra_paths[@]}" -gt 0 ]; then
+	printf 'Extra archive bytes after strip: '
+	du -cb "${extra_paths[@]}" | tail -n 1
+fi
+BUILD
+
+ARG IDF_DEDUPLICATE_TOOLS=1
+RUN --mount=type=bind,source=scripts/deduplicate-tools.py,target=/tmp/deduplicate-tools.py <<'BUILD'
+set -e
 if [ "$IDF_DEDUPLICATE_TOOLS" = 1 ]; then
 	# The tools are complete and no longer modified. Keep IDF sources and the
 	# Python environment outside the scope; rediscover duplicates on every build.
 	python3 /tmp/deduplicate-tools.py "$IDF_TOOLS_PATH/tools"
 fi
 BUILD
+
+# Keep unstripped and duplicate files out of the final image layers.
+FROM esp-base AS esp32
+COPY --from=idf-tools /opt/esp /opt/esp
+COPY --link --from=sdk-download /opt/moddable /opt/moddable
+WORKDIR /workspace
 ENV IDF_PYTHON_CHECK_CONSTRAINTS=no
 ENTRYPOINT ["/bin/bash", "-c", "source \"$IDF_PATH/export.sh\" >/dev/null && exec \"$@\"", "--"]
 CMD ["bash"]

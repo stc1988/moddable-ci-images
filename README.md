@@ -52,7 +52,7 @@ ESP32 版は、[ESP-IDF v6.1 の公式 Dockerfile](https://github.com/espressif/
 - **導入するツールを絞る**：GDB、OpenOCD、clangd を既定で除外し、QEMU も追加しません。デバッグツールが必要な場合は `--build-arg IDF_INSTALL_DEBUG_TOOLS=1` で GDB、OpenOCD、clangd を含められます。CMake は apt から導入します。
 - **静的ライブラリのデバッグ情報を削除する**：Xtensa・RISC-V の C/C++・数学・GCC ランタイムの静的ライブラリに、対象用 strip の `--strip-debug` を適用します。リンク用シンボルは保持します。対象と無効化設定は下表を参照してください。追加4種類の処理前後の容量は、ハードリンクの重複を除いてビルドログに出力します。[検証記録](reports/README.md#採用済み)
 - **重複するツールファイルを共有する**：インストールと strip 後に、内容・所有者・権限・mtime・拡張属性が一致する64 KiB以上のファイルを毎回抽出し、ハードリンクで共有します。IDF ソースと Python 環境は対象外です。共有したファイルの直接書き換えは他のパスにも影響するため、ツールを変更する用途では `--build-arg IDF_DEDUPLICATE_TOOLS=0` で無効にしてください。
-- **IDF の docs/examples を整理する**：CI やツールが参照するファイルと法的表示を残し、大部分を削除します。削除はインストールと同じ RUN 内で行い、削除前のファイルが下位レイヤーに残ることを防ぎます。[検証記録](reports/README.md#採用済み)
+- **IDF の docs/examples を整理する**：CI やツールが参照するファイルと法的表示を残し、大部分を削除します。削除は ESP-IDF の取得と同じ RUN 内で行い、削除前のファイルが下位レイヤーに残ることを防ぎます。[検証記録](reports/README.md#採用済み)
 - **OS パッケージの推奨依存を追加しない**：apt に `--no-install-recommends` を指定し、必要なパッケージを明示します。
 
 Moddable 側も、SDK の documentation・guides・`.github` と GUI 版 xsbug を省略し、マルチステージビルドで取得用のアーカイブやパッケージを最終イメージに持ち込みません。apt の一覧、IDF ツールのダウンロードアーカイブ、pip キャッシュも削除します（apt の一覧と IDF アーカイブの削除は公式でも実施しています）。
