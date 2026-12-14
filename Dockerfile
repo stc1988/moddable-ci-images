@@ -161,6 +161,7 @@ ARG IDF_STRIP_LIBC_DEBUG=1
 ARG IDF_STRIP_EXTRA_DEBUG=1
 RUN <<'BUILD'
 set -e
+aliases=()
 archives=()
 if [ "$IDF_STRIP_LIBSTDCXX_DEBUG" = 1 ]; then
 	archives+=(libstdc++.a)
@@ -194,6 +195,19 @@ if [ "${#archives[@]}" -gt 0 ]; then
 		tool_dir="$IDF_TOOLS_PATH/tools/$target"
 		[ -d "$tool_dir" ] || continue
 		for toolchain in "$tool_dir"/*/"$target"; do
+			# OverlayFS can copy up only the stripped name of a newlib hardlink.
+			# Record existing pairs before strip so distinct libraries stay distinct.
+			if [ "$IDF_STRIP_LIBC_DEBUG" = 1 ]; then
+				while IFS= read -r -d '' path; do
+					case "$path" in
+						*/libc.a) alias="${path%/*}/libg.a" ;;
+						*/libg_nano.a) alias="${path%/*}/libc_nano.a" ;;
+					esac
+					if [ ! -L "$alias" ] && [ "$path" -ef "$alias" ]; then
+						aliases+=("$path" "$alias")
+					fi
+				done < <(find "$toolchain" -type f \( -name libc.a -o -name libg_nano.a \) -print0)
+			fi
 			for archive in "${archives[@]}"; do
 				find "$toolchain" -type f -name "$archive" \
 					-exec "$toolchain/bin/$target-strip" --strip-debug {} +
@@ -205,6 +219,17 @@ if [ "${#extra_paths[@]}" -gt 0 ]; then
 	printf 'Extra archive bytes after strip: '
 	du -cb "${extra_paths[@]}" | tail -n 1
 fi
+saved=0
+for ((i=0; i<${#aliases[@]}; i+=2)); do
+	path="${aliases[i]}"
+	alias="${aliases[i+1]}"
+	if [ ! "$path" -ef "$alias" ]; then
+		bytes=$(stat -c %s "$alias")
+		ln -f "$path" "$alias"
+		saved=$((saved + bytes))
+	fi
+done
+printf 'Newlib hardlink pairs: %d, bytes recovered: %d\n' "$((${#aliases[@]} / 2))" "$saved"
 BUILD
 
 ARG IDF_DEDUPLICATE_TOOLS=1
