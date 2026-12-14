@@ -11,3 +11,10 @@ printf '%s' 'UEsDBBQAAAAIAAAAIVzG4K+NHwAAAB0AAAAQAAAAbmVzdGVkL2NoZWNrLnR4dMvNT0l
 unzip -q "$scratch_dir/check.zip" -d "$scratch_dir/extracted"
 printf 'moddable-ci unzip smoke test\n' | cmp - "$scratch_dir/extracted/nested/check.txt"
 echo 'ZIP extraction passed'
+
+"$FONTBM" --font-file "$MODDABLE/contributed/conversationalAI/fonts/Roboto-Regular.ttf" \
+  --font-size 16 --chars 65-90 --output "$scratch_dir/check" \
+  --texture-name-suffix none --data-format bin
+test -s "$scratch_dir/check.fnt"
+test -s "$scratch_dir/check.png"
+echo 'Bitmap font generation passed'
