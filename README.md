@@ -98,7 +98,7 @@ GHCR パッケージが非公開の場合は、pull する側にパッケージ�
 
 ## Moddable SDK の更新
 
-プロジェクトの `update-moddable-ci-images` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の既定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。既定を変更せず別バージョンを追加する場合は、上記の手動実行を使います。
+プロジェクトの `update-moddable-sdk-version` スキルで、正式リリースの Linux 配布物と対応 ESP-IDF を確認し、`.github/workflows/images.yml` の既定バージョンを更新する PR を作成できます。PR を開くと Actions がビルドと計測を行い、マージ後に新しいバージョンタグを GHCR へ登録します。既定を変更せず別バージョンを追加する場合は、上記の手動実行を使います。
 
 ## ライセンス
 

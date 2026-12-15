@@ -1,9 +1,14 @@
 ---
-name: update-moddable-ci-images
-description: Prepare a Moddable SDK release update PR for stc1988/moddable-ci-images. Use when a new official Moddable release is out or when asked to bump the SDK version of the GHCR CI images.
+name: update-moddable-sdk-version
+description: >
+  Use only when the user explicitly requests updating the
+  Moddable SDK version in this repository.
+  Do not use for Docker image updates, base image upgrades,
+  Dockerfile changes, or CI maintenance unless the user
+  explicitly requests a Moddable SDK version change.
 ---
 
-# Update Moddable CI images
+# Update Moddable SDK version
 
 1. Read `.github/workflows/images.yml` and `Dockerfile` from the current `main` of `stc1988/moddable-ci-images`. The workflow's `MODDABLE_VERSION` is the pin used for image builds and GHCR tags.
 2. Read the official [Moddable releases](https://github.com/Moddable-OpenSource/moddable/releases). Look up the requested tag, or inspect `gh api repos/Moddable-OpenSource/moddable/releases/latest` for the latest stable release. Use `tag_name` exactly, and check that the release contains `moddable-tools-lin64.zip` and `moddable-tools-lin64arm.zip`. Read `build/devices/esp32/manifest.json` at that tag and note `build.EXPECTED_ESP_IDF` for the PR. The Dockerfile reads that field automatically.
